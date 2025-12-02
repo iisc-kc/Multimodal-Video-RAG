@@ -24,9 +24,9 @@ A production-ready agentic RAG system for video lectures using **100% open-sourc
 | **Vision Encoder** | `SigLIP SO400M` | Frame embeddings |
 | **Audio Transcription** | `Whisper Large-v3` | Speech-to-text |
 | **Text Embeddings** | `BGE-large-en-v1.5` | Text chunks |
-| **Vision-Language** | `Llama-3.2-11B-Vision` or `Qwen2-VL-7B` | Frame analysis |
+| **Vision-Language** | `Llama-3.2-11B-Vision` | Frame analysis |
 | **Reasoning LLM** | `Llama-3.1-8B-Instruct` | Agent orchestration |
-| **OCR** | `PaddleOCR` or `EasyOCR` | Slide text extraction |
+| **OCR** | `PaddleOCR` | Slide text extraction |
 | **Vector DB** | `Milvus` | Multimodal storage |
 
 ## 📁 Project Structure
