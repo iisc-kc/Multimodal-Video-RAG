@@ -36,16 +36,16 @@ User Query: {query}
 
 Retrieved Information:
 
-📝 TEXT RESULTS (Transcript):
+TEXT RESULTS (Transcript):
 {text_results}
 
-🖼️ VISUAL RESULTS (Video Frames):
+VISUAL RESULTS (Video Frames):
 {visual_results}
 
-📊 SLIDE RESULTS (Presentation Slides):
+SLIDE RESULTS (Presentation Slides):
 {slide_results}
 
-🔍 VISUAL ANALYSIS (Detailed frame/slide descriptions):
+VISUAL ANALYSIS (Detailed frame/slide descriptions):
 {visual_analysis}
 
 CRITICAL INSTRUCTIONS:
