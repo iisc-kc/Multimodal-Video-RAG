@@ -1,13 +1,13 @@
-"""Simplified agentic RAG orchestrator."""
+"""Simplified agentic RAG orchestrator with enhancements."""
 
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Generator
 from pathlib import Path
 import re
 import json
 
-from ..vector_store.qdrant_client import MultimodalVectorStore
+from ..vector_store.milvus_client import MultimodalVectorStore
 from ..embeddings.text_embedder import TextEmbedder
-from ..embeddings.clip_embedder import CLIPEmbedder
+from ..embeddings.siglip_embedder import SigLIPEmbedder
 from ..inference.ollama_client import OllamaClient
 from ..inference.vision_llm import VisionLLM
 from ..agent.tools import (
@@ -19,15 +19,18 @@ from ..agent.tools import (
 from ..agent.prompts import (
     QUERY_ANALYSIS_PROMPT,
     SYNTHESIS_PROMPT,
-    TEMPORAL_REASONING_PROMPT
+    TEMPORAL_REASONING_PROMPT,
+    CHAT_CONTEXT_PROMPT
 )
 from ..vector_store.schemas import ModalityType
 from ..utils.logger import log
 from ..utils.config import settings
+from ..utils.query_enhancement import QueryEnhancer
+from ..utils.reranker import SimpleReranker
 
 
 class MultimodalRAGAgent:
-    """Agentic multimodal RAG system."""
+    """Agentic multimodal RAG system with enhancements."""
     
     def __init__(self):
         """Initialize the agent and all components."""
@@ -36,7 +39,7 @@ class MultimodalRAGAgent:
         # Initialize components
         self.vector_store = MultimodalVectorStore()
         self.text_embedder = TextEmbedder()
-        self.clip_embedder = CLIPEmbedder()
+        self.clip_embedder = SigLIPEmbedder()
         self.llm = OllamaClient()
         self.vision_llm = VisionLLM()
         
@@ -50,13 +53,21 @@ class MultimodalRAGAgent:
         self.visual_analyzer = VisualAnalyzer(self.vision_llm)
         self.cross_modal_linker = CrossModalLinker(self.vector_store)
         
+        # NEW: Initialize enhancement tools
+        self.query_enhancer = QueryEnhancer()
+        self.reranker = SimpleReranker()
+        
+        # Chat history for conversation
+        self.chat_history = []
+        
         log.info("Agent initialized successfully")
     
     def query(
         self,
         query: str,
         lecture_id: Optional[str] = None,
-        verbose: bool = None
+        verbose: bool = None,
+        stream: bool = False
     ) -> Dict:
         """Process a user query through the agentic pipeline.
         
@@ -64,26 +75,43 @@ class MultimodalRAGAgent:
             query: User question
             lecture_id: Optional lecture filter
             verbose: Show reasoning steps
+            stream: Stream the response
             
         Returns:
-            Dictionary with answer and metadata
+            Dictionary with answer and metadata (or generator if streaming)
         """
+        if stream:
+            return self._query_streaming(query, lecture_id, verbose)
+        
         verbose = verbose if verbose is not None else settings.verbose_logging
         
         log.info(f"\n{'='*60}\nProcessing query: {query}\n{'='*60}")
         
+        # NEW: Enhance query
+        enhanced_query, expansions = self.query_enhancer.enhance_query(query)
+        if expansions:
+            log.info(f"Query enhanced with: {expansions[:3]}")
+        
         # Step 1: Analyze query to determine modalities and approach
-        analysis = self._analyze_query(query)
+        analysis = self._analyze_query(enhanced_query)
         
         if verbose:
             log.info(f"Query Analysis:\n{analysis}")
         
         # Step 2: Retrieve from appropriate modalities
         retrieved_data = self._retrieve_multimodal(
-            query,
+            enhanced_query,  # Use enhanced query
             analysis,
             lecture_id
         )
+        
+        # NEW: Rerank results
+        retrieved_data = self.reranker.rerank_multimodal(
+            query,  # Use original query for reranking
+            retrieved_data,
+            top_k_per_modality=5
+        )
+        log.info("Applied reranking to results")
         
         # Step 3: Enhance with visual analysis if needed
         if analysis.get("visual_analysis", False):
@@ -106,13 +134,135 @@ class MultimodalRAGAgent:
             retrieved_data
         )
         
+        # Store in chat history
+        self.chat_history.append({
+            "query": query,
+            "answer": answer,
+            "timestamp": None  # Could add actual timestamp
+        })
+        
+        # Keep only last 5 exchanges
+        if len(self.chat_history) > 5:
+            self.chat_history = self.chat_history[-5:]
+        
         return {
             "query": query,
+            "enhanced_query": enhanced_query,
+            "expansions": expansions,
             "answer": answer,
             "sources": self._format_sources(retrieved_data),
             "analysis": analysis,
             "retrieved_data": retrieved_data
         }
+    
+    def _query_streaming(
+        self,
+        query: str,
+        lecture_id: Optional[str],
+        verbose: bool
+    ) -> Generator[Dict, None, None]:
+        """Stream the query processing with progress updates.
+        
+        Args:
+            query: User question
+            lecture_id: Optional lecture filter
+            verbose: Show reasoning
+            
+        Yields:
+            Progress updates and final result
+        """
+        verbose = verbose if verbose is not None else settings.verbose_logging
+        
+        # Stage 1: Query enhancement
+        yield {
+            "stage": "enhancing",
+            "message": "🔍 Enhancing query...",
+            "progress": 10
+        }
+        
+        enhanced_query, expansions = self.query_enhancer.enhance_query(query)
+        
+        # Stage 2: Query analysis
+        yield {
+            "stage": "analyzing",
+            "message": "🧠 Analyzing query...",
+            "progress": 20
+        }
+        
+        analysis = self._analyze_query(enhanced_query)
+        
+        # Stage 3: Retrieval
+        yield {
+            "stage": "retrieving",
+            "message": f"📚 Searching {len(analysis.get('modalities', []))} modalities...",
+            "progress": 40
+        }
+        
+        retrieved_data = self._retrieve_multimodal(
+            enhanced_query,
+            analysis,
+            lecture_id
+        )
+        
+        # Stage 4: Reranking
+        yield {
+            "stage": "reranking",
+            "message": "🎯 Reranking results...",
+            "progress": 60
+        }
+        
+        retrieved_data = self.reranker.rerank_multimodal(
+            query,
+            retrieved_data,
+            top_k_per_modality=5
+        )
+        
+        # Stage 5: Visual analysis if needed
+        if analysis.get("visual_analysis", False):
+            yield {
+                "stage": "visual_analysis",
+                "message": "👁️ Analyzing visuals...",
+                "progress": 70
+            }
+            retrieved_data = self._enhance_with_visual_analysis(retrieved_data, query)
+        
+        # Stage 6: Synthesis
+        yield {
+            "stage": "synthesizing",
+            "message": "✍️ Generating answer...",
+            "progress": 80
+        }
+        
+        answer = self._synthesize_answer(query, retrieved_data)
+        
+        # Final result
+        yield {
+            "stage": "complete",
+            "message": "✅ Done!",
+            "progress": 100,
+            "result": {
+                "query": query,
+                "enhanced_query": enhanced_query,
+                "expansions": expansions,
+                "answer": answer,
+                "sources": self._format_sources(retrieved_data),
+                "analysis": analysis,
+                "retrieved_data": retrieved_data
+            }
+        }
+    
+    def get_chat_history(self) -> List[Dict]:
+        """Get conversation history.
+        
+        Returns:
+            List of previous exchanges
+        """
+        return self.chat_history
+    
+    def clear_chat_history(self):
+        """Clear conversation history."""
+        self.chat_history = []
+        log.info("Chat history cleared")
     
     def _analyze_query(self, query: str) -> Dict:
         """Analyze query to determine retrieval strategy.
@@ -164,7 +314,6 @@ class MultimodalRAGAgent:
                 modalities = [ModalityType.TEXT, ModalityType.VISUAL, ModalityType.SLIDE]
             
             # Enhancement: Always include slides when searching text for better context
-            # Slides often contain key diagrams, definitions, and visual explanations
             if ModalityType.TEXT in modalities and ModalityType.SLIDE not in modalities:
                 modalities.append(ModalityType.SLIDE)
                 log.info("Added slides to retrieval for comprehensive context")
@@ -462,7 +611,7 @@ class MultimodalRAGAgent:
         answer = self.llm.generate(
             prompt,
             temperature=0.5,
-            max_tokens=1200  # Increased from 800 to allow more comprehensive answers
+            max_tokens=1200
         )
         
         return answer
@@ -476,16 +625,21 @@ class MultimodalRAGAgent:
         for i, result in enumerate(results[:5], 1):
             payload = result.get("payload", {})
             score = result.get("score", 0)
+            rerank_score = result.get("rerank_score", score)
             timestamp = payload.get("timestamp", 0)
             content = payload.get("content", "")
             lecture_id = payload.get("lecture_id", "unknown")
             
-            # Include FULL content (not truncated) so LLM has complete context
-            # Limit to first 1500 chars if content is extremely long
+            # Format time
+            minutes = int(timestamp // 60)
+            seconds = int(timestamp % 60)
+            time_str = f"{minutes:02d}:{seconds:02d}"
+            
+            # Include FULL content
             content_display = content[:1500] if len(content) > 1500 else content
             
             formatted.append(
-                f"{i}. **{lecture_id}** [Score: {score:.3f}, Time: {timestamp:.1f}s]\n   {content_display}"
+                f"{i}. **{lecture_id}** [{time_str}] (relevance: {rerank_score:.3f})\n   {content_display}"
             )
         
         return "\n\n".join(formatted)
@@ -498,23 +652,38 @@ class MultimodalRAGAgent:
         formatted = []
         for analysis in analyses:
             timestamp = analysis.get("timestamp", 0)
+            minutes = int(timestamp // 60)
+            seconds = int(timestamp % 60)
+            time_str = f"{minutes:02d}:{seconds:02d}"
             text = analysis.get("analysis", "")
-            formatted.append(f"[Time: {timestamp:.1f}s]\n{text}")
+            formatted.append(f"[{time_str}]\n{text}")
         
         return "\n\n".join(formatted)
     
     def _format_sources(self, retrieved_data: Dict) -> List[Dict]:
-        """Format sources for output."""
+        """Format sources for output with image paths."""
         sources = []
         
         for modality in ["text", "visual", "slides"]:
-            for result in retrieved_data.get(modality, [])[:3]:
+            for result in retrieved_data.get(modality, [])[:5]:
                 payload = result.get("payload", {})
-                sources.append({
+                
+                source_info = {
                     "modality": modality,
                     "timestamp": payload.get("timestamp"),
                     "score": result.get("score"),
-                    "lecture_id": payload.get("lecture_id")
-                })
+                    "rerank_score": result.get("rerank_score", result.get("score")),
+                    "lecture_id": payload.get("lecture_id"),
+                    "content": payload.get("content", "")[:200]  # Preview
+                }
+                
+                # Add image paths for visual content
+                if modality == "visual":
+                    source_info["image_path"] = payload.get("frame_path")
+                elif modality == "slides":
+                    source_info["image_path"] = payload.get("slide_path")
+                    source_info["ocr_text"] = payload.get("ocr_text", "")[:200]
+                
+                sources.append(source_info)
         
         return sources

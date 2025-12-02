@@ -72,3 +72,30 @@ evaluation_results/
 *.tmp
 *.bak
 *.swp
+
+# Old/backup files
+old_scripts/
+*.backup
+*.before_fix
+.env.backup*
+nohup.out
+
+# Docker volumes
+volumes/
+
+# Gradio cache
+.gradio/
+
+# PDF slides (user-provided)
+data/slides/*.pdf
+!data/slides/.gitkeep
+
+# Old reindex scripts (replaced)
+reindex_milvus.py
+reindex_milvus_fixed.py
+reindex_milvus_fixed2.py
+align_pdf_slides_to_video.py
+
+# Shell scripts (temporary)
+upgrade_embeddings.sh
+fix_*.sh

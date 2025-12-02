@@ -6,7 +6,7 @@ import numpy as np
 
 from ..embeddings.clip_embedder import CLIPEmbedder
 from ..embeddings.text_embedder import TextEmbedder
-from ..vector_store.qdrant_client import MultimodalVectorStore
+from ..vector_store.milvus_client import MultimodalVectorStore
 from ..vector_store.schemas import ModalityType
 from ..inference.vision_llm import VisionLLM
 from ..utils.logger import log
@@ -32,6 +32,22 @@ class MultimodalRetriever:
         self.vector_store = vector_store
         self.text_embedder = text_embedder
         self.clip_embedder = clip_embedder
+    
+    @staticmethod
+    def _result_to_dict(result):
+        """Convert RetrievalResult to dictionary format expected by reranker."""
+        doc = result.document
+        return {
+            "id": doc.id,
+            "score": result.score,
+            "payload": {
+                "lecture_id": doc.lecture_id,
+                "content": doc.content,
+                "timestamp": doc.timestamp,
+                "modality": doc.modality.value,
+                **doc.metadata
+            }
+        }
         
     def retrieve_text(
         self,
@@ -57,13 +73,12 @@ class MultimodalRetriever:
         
         results = self.vector_store.search_text(
             query_embedding=query_embedding,
-            limit=limit,
-            lecture_id=lecture_id,
-            time_range=time_range,
-            min_score=settings.similarity_threshold
+            top_k=limit,
+            lecture_filter=lecture_id,
+            timestamp_range=time_range,
         )
         
-        return results
+        return [self._result_to_dict(r) for r in results]
     
     def retrieve_visual(
         self,
@@ -91,18 +106,17 @@ class MultimodalRetriever:
         
         results = self.vector_store.search_visual(
             query_embedding=query_embedding,
-            limit=limit,
-            lecture_id=lecture_id,
-            time_range=time_range,
-            slides_only=slides_only
+            top_k=limit,
+            lecture_filter=lecture_id,
+            timestamp_range=time_range,
         )
         
-        return results
+        return [self._result_to_dict(r) for r in results]
     
     def retrieve_slides(
         self,
         query: str,
-        search_mode: str = "text",
+        search_mode: str = "visual",
         limit: int = 5,
         lecture_id: Optional[str] = None
     ) -> List[Dict]:
@@ -126,12 +140,12 @@ class MultimodalRetriever:
         
         results = self.vector_store.search_slides(
             query_embedding=query_embedding,
-            search_mode=search_mode,
-            limit=limit,
-            lecture_id=lecture_id
+            embedding_type="visual",
+            top_k=limit,
+            lecture_filter=lecture_id
         )
         
-        return results
+        return [self._result_to_dict(r) for r in results]
     
     def retrieve_multimodal(
         self,
@@ -207,7 +221,7 @@ class TemporalRetriever:
         log.debug(f"Getting temporal context at {timestamp}s ±{window}s")
         
         return self.vector_store.get_temporal_context(
-            lecture_id=lecture_id,
+            lecture_filter=lecture_id,
             timestamp=timestamp,
             window=window,
             modality=modality
@@ -244,6 +258,23 @@ class VisualAnalyzer:
             vision_llm: Vision-language model
         """
         self.vision_llm = vision_llm
+
+    @staticmethod
+    def _result_to_dict(result):
+        """Convert RetrievalResult to dictionary format expected by reranker."""
+        doc = result.document
+        return {
+            "id": doc.id,
+            "score": result.score,
+            "payload": {
+                "lecture_id": doc.lecture_id,
+                "content": doc.content,
+                "timestamp": doc.timestamp,
+                "modality": doc.modality.value,
+                **doc.metadata
+            }
+        }
+
     
     def analyze_frame(
         self,
@@ -339,7 +370,7 @@ class CrossModalLinker:
         
         # Find slides shown during this text
         slides = self.vector_store.get_temporal_context(
-            lecture_id=lecture_id,
+            lecture_filter=lecture_id,
             timestamp=timestamp,
             window=time_window,
             modality=ModalityType.SLIDE
@@ -369,7 +400,7 @@ class CrossModalLinker:
         
         # Find text spoken during this visual
         text_results = self.vector_store.get_temporal_context(
-            lecture_id=lecture_id,
+            lecture_filter=lecture_id,
             timestamp=timestamp,
             window=time_window,
             modality=ModalityType.TEXT

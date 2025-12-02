@@ -7,21 +7,32 @@ from typing import List, Optional
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+# Get project root directory (where .env is located)
+PROJECT_ROOT = Path(__file__).parent.parent.parent
 
 class Settings(BaseSettings):
     """Application settings loaded from environment variables."""
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=str(PROJECT_ROOT / ".env"),
         env_file_encoding="utf-8",
         case_sensitive=False,
         extra="ignore"
     )
 
     # Vector Database
+    vector_db: str = Field(default="qdrant", env="VECTOR_DB")  # "qdrant" or "milvus"
+    
+    # Qdrant settings
     qdrant_host: str = Field(default="localhost", env="QDRANT_HOST")
     qdrant_port: int = Field(default=6333, env="QDRANT_PORT")
     qdrant_api_key: Optional[str] = Field(default=None, env="QDRANT_API_KEY")
+    
+    # Milvus settings
+    milvus_host: str = Field(default="localhost", env="MILVUS_HOST")
+    milvus_port: int = Field(default=19530, env="MILVUS_PORT")
+    milvus_user: str = Field(default="", env="MILVUS_USER")
+    milvus_password: str = Field(default="", env="MILVUS_PASSWORD")
 
     # Ollama LLM
     ollama_host: str = Field(default="http://localhost:11434", env="OLLAMA_HOST")

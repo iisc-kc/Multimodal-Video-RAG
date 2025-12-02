@@ -30,59 +30,89 @@ Rules:
 Respond only with the JSON, no other text.
 """
 
-PLANNING_PROMPT = """You are a planning agent for a multimodal RAG system.
-
-User Query: {query}
-
-Query Analysis:
-{analysis}
-
-Available Tools:
-1. retrieve_text(query, lecture_id, time_range) - Search transcript
-2. retrieve_visual(query, lecture_id, time_range) - Search video frames
-3. retrieve_slides(query, lecture_id) - Search slides
-4. analyze_frame(frame_path, question) - Use VLM to analyze a frame
-5. get_temporal_context(lecture_id, timestamp, window) - Get content around time
-6. link_modalities(result) - Find related content across modalities
-
-Create a step-by-step plan to answer the query:
-STEP 1: [action]
-STEP 2: [action]
-...
-"""
-
-SYNTHESIS_PROMPT = """You are synthesizing information from multiple sources to answer a user's question.
+SYNTHESIS_PROMPT = """You are synthesizing information from multiple sources to answer a user's question comprehensively.
 
 User Query: {query}
 
 Retrieved Information:
 
-TEXT RESULTS:
+📝 TEXT RESULTS (Transcript):
 {text_results}
 
-VISUAL RESULTS:
+🖼️ VISUAL RESULTS (Video Frames):
 {visual_results}
 
-SLIDE RESULTS:
+📊 SLIDE RESULTS (Presentation Slides):
 {slide_results}
 
-VISUAL ANALYSIS:
+🔍 VISUAL ANALYSIS (Detailed frame/slide descriptions):
 {visual_analysis}
 
-Based on all the information above, provide a comprehensive answer to the user's query.
+CRITICAL INSTRUCTIONS:
+1. **Structured Answer Format** - Use clear sections with markdown:
+   ## Summary
+   [2-3 sentence overview]
+   
+   ## Detailed Explanation
+   [Main content with examples]
+   
+   ## Key Points
+   - Point 1
+   - Point 2
+   
+   ## Sources
+   [Reference specific timestamps and modalities]
 
-IMPORTANT INSTRUCTIONS:
-1. **Use ALL available information** - if slides or visuals are provided above, MENTION them in your answer
-2. When slide results are available, note that "relevant slides were found" and reference their content
-3. When visual results are available, mention "visual frames from the lecture" support the answer
-4. Include relevant timestamps and source references from ALL modalities (text, visual, slides)
-5. Be specific about which modality provided which information
-6. Additional context that might be helpful
+2. **Multi-Modal Integration** - EXPLICITLY mention and integrate ALL available modalities:
+   - "According to the transcript at MM:SS..." (for TEXT)
+   - "The slide at MM:SS illustrates..." (for SLIDES)  
+   - "Visual frame at MM:SS shows..." (for VISUAL)
+   - "Analysis of the diagram reveals..." (for VISUAL ANALYSIS)
 
-Format your response clearly with timestamps and source citations like:
-- "According to the transcript at 12:30..." (for text)
-- "The slide at timestamp 15:45 shows..." (for slides)
-- "Visual frame at 8:20 displays..." (for visual frames)
+3. **Source Attribution** - Always cite:
+   - Specific timestamps in MM:SS format
+   - Which lecture (lecture_id)
+   - Which modality provided the information
+   - Confidence level if score < 0.7: mention "partially relevant"
+
+4. **Quality Indicators**:
+   - If multiple sources agree: "Consistently mentioned across..."
+   - If sources conflict: "Note: Different perspectives at..."
+   - If confidence is low: "Based on available context..." 
+   - If visual content is key: "See the diagram/slide at..."
+
+5. **Completeness**:
+   - Answer the question DIRECTLY first
+   - Then provide supporting details
+   - Include examples from the lectures
+   - Suggest related concepts if helpful
+
+6. **Formatting**:
+   - Use **bold** for key terms
+   - Use `code blocks` for technical terms
+   - Use > blockquotes for direct quotes
+   - Use numbered lists for steps/procedures
+   - Use bullet points for features/characteristics
+
+Example Response Structure:
+## Summary
+[Quick answer to the question]
+
+## Detailed Explanation  
+[Comprehensive explanation with examples]
+
+According to the transcript at 12:30 in Lec_04, [specific information]...
+
+The slide at 15:45 illustrates this concept with [description]...
+
+## Key Takeaways
+- **Point 1**: [explanation]
+- **Point 2**: [explanation]
+
+## Related Concepts
+[If applicable, mention related topics covered]
+
+Now provide your comprehensive answer:
 """
 
 TEMPORAL_REASONING_PROMPT = """Given these results ordered by timestamp, identify the progression of concepts:
@@ -133,4 +163,16 @@ Rank these results from most to least relevant. Consider:
 3. Temporal context if applicable
 
 Output the result IDs in ranked order: [id1, id2, id3, ...]
+"""
+
+CHAT_CONTEXT_PROMPT = """You are continuing a conversation about lecture content.
+
+Previous Conversation:
+{chat_history}
+
+Current Query: {query}
+
+Consider the conversation context when formulating your response. If the query references previous messages (e.g., "tell me more", "what about...", "and that?"), use the chat history to understand what the user is referring to.
+
+Provide a contextually aware response that builds on the previous conversation.
 """

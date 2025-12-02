@@ -4,24 +4,30 @@ A production-ready agentic RAG system for video lectures using **100% open-sourc
 
 ## 🌟 Features
 
-- **Multimodal Processing**: Video frames (CLIP), audio (Whisper), slides (OCR)
+- **Multimodal Processing**: Video frames (SigLIP), audio (Whisper), slides (OCR)
 - **Temporal Reasoning**: Understand concept progression across lectures
 - **Agentic Control**: LangGraph-based intelligent retrieval planning
 - **Slide-Video Alignment**: Match slides with spoken explanations
 - **Local Inference**: No API costs, full privacy
 - **Diagram Understanding**: Vision-language models for technical diagrams
+- **Enhanced Web UI**: 
+  - 💬 Chat interface with conversation history
+  - 🖼️ Clickable thumbnails for visual content
+  - 🎨 Normalized confidence scores (0-1 scale with color coding)
+  - ⏱️ Timestamp display for temporal navigation
+  - 🔄 CrossEncoder reranking for improved results
 
 ## 🧠 Open-Source Models Used
 
 | Component | Model | Purpose |
 |-----------|-------|---------|
-| **Vision Encoder** | `CLIP ViT-L/14` | Frame embeddings |
+| **Vision Encoder** | `SigLIP SO400M` | Frame embeddings |
 | **Audio Transcription** | `Whisper Large-v3` | Speech-to-text |
-| **Text Embeddings** | `nomic-embed-text-v1.5` | Text chunks |
+| **Text Embeddings** | `BGE-large-en-v1.5` | Text chunks |
 | **Vision-Language** | `Llama-3.2-11B-Vision` or `Qwen2-VL-7B` | Frame analysis |
 | **Reasoning LLM** | `Llama-3.1-8B-Instruct` | Agent orchestration |
 | **OCR** | `PaddleOCR` or `EasyOCR` | Slide text extraction |
-| **Vector DB** | `Qdrant` | Multimodal storage |
+| **Vector DB** | `Milvus` | Multimodal storage |
 
 ## 📁 Project Structure
 
@@ -34,11 +40,11 @@ multimodal-video-rag/
 │   │   ├── transcription.py        # Whisper integration
 │   │   └── ocr_processor.py        # OCR for slides
 │   ├── embeddings/
-│   │   ├── clip_embedder.py        # CLIP vision embeddings
-│   │   ├── text_embedder.py        # Text embeddings
+│   │   ├── siglip_embedder.py      # SigLIP vision embeddings
+│   │   ├── text_embedder.py        # BGE text embeddings
 │   │   └── multimodal_fusion.py    # Cross-modal alignment
 │   ├── vector_store/
-│   │   ├── qdrant_client.py        # Vector DB operations
+│   │   ├── milvus_client.py        # Vector DB operations
 │   │   └── schemas.py              # Data models
 │   ├── agent/
 │   │   ├── tools.py                # RAG tools (retrieval, analysis)
@@ -56,7 +62,7 @@ multimodal-video-rag/
 │   └── evaluate.py                # Evaluation metrics
 ├── app/
 │   ├── cli.py                     # Command-line interface
-│   └── gradio_app.py              # Web UI (optional)
+│   └── gradio_app.py              # Enhanced Web UI with thumbnails & confidence scores
 ├── data/
 │   ├── videos/                    # Input videos
 │   ├── processed/                 # Extracted data
@@ -64,7 +70,7 @@ multimodal-video-rag/
 ├── tests/
 │   └── test_queries.json          # Evaluation queries
 ├── requirements.txt
-├── docker-compose.yml             # Qdrant + Ollama
+├── docker-compose.yml             # Milvus + Ollama
 ├── .env.example
 └── README.md
 ```
@@ -87,14 +93,13 @@ pip install -r requirements.txt
 
 # Install Ollama (for local LLM inference)
 curl -fsSL https://ollama.com/install.sh | sh
-ollama pull llama3.1:8b-instruct-fp16
-ollama pull llama3.2-vision:11b  # Or qwen2-vl:7b
+ollama pull llama3.2-vision:11b
 ```
 
 ### 2. Start Services
 
 ```bash
-# Start Qdrant vector database
+# Start Milvus vector database
 docker-compose up -d
 
 # Verify Ollama is running
@@ -151,12 +156,13 @@ Edit `.env` file:
 
 ```bash
 # Vector Database
-QDRANT_HOST=localhost
-QDRANT_PORT=6333
+MILVUS_HOST=localhost
+MILVUS_PORT=19530
+MILVUS_DB_NAME=multimodal_rag
 
 # Ollama
 OLLAMA_HOST=http://localhost:11434
-LLM_MODEL=llama3.1:8b-instruct-fp16
+LLM_MODEL=llama3.2-vision:11b
 VISION_MODEL=llama3.2-vision:11b
 
 # Processing
@@ -216,12 +222,13 @@ If you use this project, please cite:
 
 ## 🙏 Acknowledgments
 
-- OpenAI CLIP
-- OpenAI Whisper
-- Meta Llama
-- Alibaba Qwen
-- LangChain/LangGraph
-- Qdrant
+- Google SigLIP (vision embeddings)
+- BAAI BGE (text embeddings)
+- OpenAI Whisper (transcription)
+- Meta Llama 3.2 Vision (VLM)
+- LangChain/LangGraph (agent framework)
+- Milvus (vector database)
+- CrossEncoder (reranking)
 
 ---
 
